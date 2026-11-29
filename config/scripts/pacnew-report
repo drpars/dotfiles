@@ -74,3 +74,31 @@ done
 # lazy'nin yazdığı her şey root'a kalır (2026-08-30: ~/.local/share/nvim/lazy
 # altında 15 dosya). `-b`: "üstüne yaz" seçilse de eski dosya .bak kalır.
 printf '    Birleştirmek için: %spacdiff -s -b%s\n' "$cmd" "$r"
+
+# Seçeneklerin açıklaması -- pacdiff her dosya için tek satırlık İngilizce
+# kısaltmayla soruyor ve iki tuzağı var, ikisi de kaynağından okundu
+# (pacman-contrib 1.13.1, /usr/bin/pacdiff):
+#  - V (view_diff) karar DEĞİL: kapattıktan sonra dosyalar birebir aynı değilse
+#    soru tekrar gelir; .pacnew yerinde kalır.
+#  - M (merge_file) önbellekteki ESKİ paketi taban alır (3 yönlü); bulamazsa
+#    "Unable to find an older package" der ve soruya döner.
+# Sıra soruyla aynı: V M S R O Q.
+printf '%s' "$dim"
+cat <<'EOF'
+    pacdiff her dosya için sorar [v/m/s/r/o/q]:
+      V  Bak: iki dosyayı nvim'de yan yana açar (sol .pacnew, sağ seninki).
+         Kapatınca soru tekrar gelir -- tek başına bir şey bitirmez.
+      M  Otomatik birleştir: yeni sürüm + senin ayarların. Sonucu gösterir,
+         "y" dersen yazar. Yerel satırı olan dosyada İLK seçenek bu.
+      S  Şimdilik geç. Sonraki güncellemede yine listelenir.
+      R  Yeni sürümü at, senin dosyan aynen kalsın.
+      O  Yeni sürümü al, seninkini at (eskisi .bak olarak kalır).
+      Q  Çık.
+    Kural: altında "yerel" satır YOKSA → O.  VARSA → M; olmazsa → R.
+EOF
+# .pacsave'de R/O'nun nesnesi "yeni sürüm" değil, paketin kaldırılırken
+# sakladığı ESKİ kopya (pacdiff aynı soruyu "%s" = pacsave ile sorar).
+if printf '%s\n' "${diffs[@]}" | grep -q '\.pacsave$'; then
+  printf '    .pacsave için: R = saklanan eski kopyayı sil, O = onu geri yükle.\n'
+fi
+printf '%s' "$r"
