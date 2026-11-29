@@ -236,6 +236,21 @@ function sshkeys() {
 #
 # Renkler colors.zsh'teki TokyoNight fzf degerleriyle ayni. Cikti terminale
 # gitmiyorsa (`full-update > log`) degiskenler bos kalir ve kod uretilmez.
+# <yol>.pacnew icin: mevcut <yol>'da olup .pacnew'de OLMAYAN etkin satirlar,
+# mevcut dosyadaki sirasiyla. Yorum (#, ;) ve bos satir sayilmaz; bosluklar
+# normalize edilir (girinti farki sahte fark uretmesin). Cikis: 0, ya da iki
+# dosyadan biri okunamiyorsa 2 -- bos cikti "yerel satir yok" demek OLMASIN.
+function _pacnew_local_lines() {
+	local new=$1 cur=${1%.pacnew}
+	[[ -r $cur && -r $new ]] || return 2
+	awk '
+		{ gsub(/[[:space:]]+/, " "); sub(/^ /, ""); sub(/ $/, "") }
+		$0 == "" || /^[#;]/ { next }
+		NR == FNR { seen[$0] = 1; next }
+		!($0 in seen) { print }
+	' $new $cur
+}
+
 function full-update() {
 	# %B once, %F sonra: ters sirada zsh rengi iki kez yaziyor.
 	local h ok warn dim cmd r
@@ -266,13 +281,31 @@ function full-update() {
 		print -P "${warn}==> Yapilandirma: elle bakilmasi gereken ${#diffs} dosya${r}"
 		# Dosya adlari `print -P` ile basilmaz: icindeki % isareti bicim
 		# dizisi sanilir.
-		print -l -- ${diffs/#/      }
+		local f line
+		local -a lost
+		for f in $diffs; do
+			print -r -- "      $f"
+			[[ $f == *.pacnew ]] || continue
+			# Birlestirmede "ustune yaz" yerel satirlari uyarisiz dusurur:
+			# qemu.conf'un user/group/cgroup_device_acl satirlari boyle gitti
+			# ve uc hafta sonra sebep adlandirmayan bir hatayla dondu
+			# (2026-11-02, pars vfioctl/arsiv-2026-11.md). Birlestirmeden
+			# ONCE gosterilir.
+			lost=(${(f)"$(_pacnew_local_lines $f)"})
+			if (( $? == 2 )); then
+				print -P "          ${warn}yerel satirlar okunamadi${r} ${dim}(dosya okunamiyor; elle bak)${r}"
+			elif (( $#lost )); then
+				print -P "          ${warn}yerel, .pacnew'de yok (${#lost} satir):${r}"
+				for line in $lost; do print -r -- "            $line"; done
+			fi
+		done
 		# `-s` editoru sudoedit ile acar: editor KULLANICI olarak kosar,
 		# root yalnizca geri yazma aninda devreye girer. `sudo -E pacdiff`
 		# degil -- `-E` HOME'u ve EDITOR'u tasidigi icin nvim root olarak
 		# kullanicinin config'ini yukler ve lazy'nin yazdigi her sey root'a
 		# kalir (2026-08-30: ~/.local/share/nvim/lazy altinda 15 dosya).
-		print -P "    Birlestirmek icin: ${cmd}pacdiff -s${r}"
+		# `-b`: "ustune yaz" secilse de eski dosya .bak olarak kalir.
+		print -P "    Birlestirmek icin: ${cmd}pacdiff -s -b${r}"
 	else
 		print -P "${ok}==> Yapilandirma temiz${r} ${dim}(birlestirilmemis .pacnew yok)${r}"
 	fi
