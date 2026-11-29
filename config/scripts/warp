@@ -58,8 +58,23 @@ case "${1:-status}" in
     if [ $rc -ne 0 ]; then
       notify "WARP: işlem başarısız" "rc=$rc"
     elif is_up; then
-      trace=$(curl -s --max-time 5 https://www.cloudflare.com/cdn-cgi/trace | grep '^warp=')
-      notify "WARP açıldı" "${trace:-trace okunamadı}"
+      # Tıklamadan açılışta tek 5 sn'lik deneme üç kez üst üste boş döndü,
+      # terminalden aynı yol dört kez <1 sn'de geçti (2026-11-29); sebep
+      # ölçülmedi (curl hatası -s ile yutuluyordu). Bu yüzden: yeniden dene ve
+      # her başarısız denemeyi journal'a yaz → `journalctl -t warp`.
+      trace= err=
+      t0=$(date +%s%N)
+      for try in 1 2 3; do
+        out=$(curl -sS --max-time 5 https://www.cloudflare.com/cdn-cgi/trace 2>&1)
+        crc=$?
+        trace=$(printf '%s\n' "$out" | grep '^warp=')
+        [ -n "$trace" ] && break
+        err="curl rc=$crc"
+        logger -t warp "trace deneme $try başarısız ($err, $(( ($(date +%s%N) - t0) / 1000000 )) ms): $(printf '%s' "$out" | head -c 200)"
+        sleep 1
+      done
+      [ -n "$trace" ] && [ "$try" -gt 1 ] && logger -t warp "trace deneme $try'de geldi ($(( ($(date +%s%N) - t0) / 1000000 )) ms)"
+      notify "WARP açıldı" "${trace:-trace okunamadı ($err)}"
     else
       notify "WARP kapandı"
     fi
