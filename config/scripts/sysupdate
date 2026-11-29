@@ -140,6 +140,17 @@ if [[ -x $MODULE ]]; then
 fi
 [[ -n $ipucu ]] && printf '  %s\n' "$ipucu"
 
+# .pacnew raporu full-update ile ORTAK betikte. Bu pencere eskiden hiç rapor
+# vermiyordu; oysa qemu.conf/main.conf gibi repo paketlerinin .pacnew'i tam da
+# sol tıktan geliyor. Düşen koşuda atlanır: yarım güncellemenin üstüne
+# yanıltıcı "temiz" demesin (full-update'teki kuralın aynısı).
+printf '\n'
+if ((rc == 0)); then
+  "$HOME/.config/scripts/pacnew-report"
+else
+  printf '  .pacnew denetimi atlandı (güncelleme yarım kaldı).\n'
+fi
+
 # Barı tazele. `-x`: ada göre eşleşir, komut satırına DEĞİL — `pkill -f` olsaydı
 # bu betiği koşturan kabuğu da eşleyip zincirin kalanını hiç çalıştırmazdı.
 pkill -RTMIN+"$SIGNAL" -x waybar 2>/dev/null

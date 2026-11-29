@@ -1,0 +1,76 @@
+#!/bin/bash
+# Birleştirilmemiş .pacnew/.pacsave raporu -- `full-update` (zsh) ve
+# `sysupdate` (waybar custom/pacman sol/sağ tık) ikisi de bunu çağırır; mantık
+# tek yerde dursun diye ayrı betik.
+#
+#   pacnew-report            pacdiff -o'nun bulduğu dosyalar
+#   pacnew-report <yol>...   verilen dosyalar (sınama için; pacdiff çağrılmaz)
+#
+# Yalnızca LİSTELER, hiçbir şeyi birleştirmez. Her .pacnew için mevcut dosyada
+# olup .pacnew'de OLMAYAN etkin satırları gösterir: pacdiff'te "üstüne yaz" bu
+# satırları uyarısız düşürür. qemu.conf'un user/group/cgroup_device_acl
+# satırları böyle gitti ve üç hafta sonra sebep adlandırmayan bir hatayla döndü
+# (2026-11-02, pars vfioctl/arsiv-2026-11.md).
+#
+# Renk yalnızca stdout terminalse; renkler TokyoNight fzf değerleri
+# (colors.zsh ile aynı).
+
+if [[ -t 1 ]]; then
+  ok=$'\e[1;38;2;158;206;106m'    # #9ece6a
+  warn=$'\e[1;38;2;224;175;104m'  # #e0af68
+  dim=$'\e[38;2;86;95;137m'       # #565f89
+  cmd=$'\e[38;2;42;195;222m'      # #2ac3de
+  r=$'\e[0m'
+else
+  ok= warn= dim= cmd= r=
+fi
+
+# <yol>.pacnew → yerel satırlar, mevcut dosyadaki sırasıyla. Yorum (#, ;) ve
+# boş satır sayılmaz; boşluk normalize edilir (girinti farkı sahte fark
+# üretmesin). İki dosyadan biri okunamıyorsa rc=2 -- boş çıktı "yerel satır
+# yok" demek OLMASIN.
+local_lines() {
+  local new=$1 cur=${1%.pacnew}
+  [[ -r $cur && -r $new ]] || return 2
+  awk '
+    { gsub(/[[:space:]]+/, " "); sub(/^ /, ""); sub(/ $/, "") }
+    $0 == "" || /^[#;]/ { next }
+    NR == FNR { seen[$0] = 1; next }
+    !($0 in seen) { print }
+  ' "$new" "$cur"
+}
+
+if (($#)); then
+  diffs=("$@")
+else
+  if ! command -v pacdiff >/dev/null 2>&1; then
+    printf '%s==> .pacnew denetlenemedi%s %s(pacdiff yok: pacman-contrib)%s\n' "$warn" "$r" "$dim" "$r"
+    exit 0
+  fi
+  mapfile -t diffs < <(pacdiff -o 2>/dev/null)
+fi
+
+if ((${#diffs[@]} == 0)); then
+  printf '%s==> Yapılandırma temiz%s %s(birleştirilmemiş .pacnew yok)%s\n' "$ok" "$r" "$dim" "$r"
+  exit 0
+fi
+
+printf '%s==> Yapılandırma: elle bakılması gereken %d dosya%s\n' "$warn" "${#diffs[@]}" "$r"
+for f in "${diffs[@]}"; do
+  printf '      %s\n' "$f"
+  [[ $f == *.pacnew ]] || continue
+  out=$(local_lines "$f")
+  if (($? == 2)); then
+    printf '          %syerel satırlar okunamadı%s %s(dosya okunamıyor; elle bak)%s\n' "$warn" "$r" "$dim" "$r"
+  elif [[ -n $out ]]; then
+    n=$(printf '%s\n' "$out" | wc -l)
+    printf "          %syerel, .pacnew'de yok (%d satır):%s\n" "$warn" "$n" "$r"
+    printf '%s\n' "$out" | sed 's/^/            /'
+  fi
+done
+# `-s` editörü sudoedit ile açar: editör KULLANICI olarak koşar, root yalnız
+# geri yazma anında devreye girer. `sudo -E pacdiff` değil -- `-E` HOME'u ve
+# EDITOR'u taşıdığı için nvim root olarak kullanıcının config'ini yükler ve
+# lazy'nin yazdığı her şey root'a kalır (2026-08-30: ~/.local/share/nvim/lazy
+# altında 15 dosya). `-b`: "üstüne yaz" seçilse de eski dosya .bak kalır.
+printf '    Birleştirmek için: %spacdiff -s -b%s\n' "$cmd" "$r"
