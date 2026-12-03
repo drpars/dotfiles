@@ -15,7 +15,9 @@ hl.on("hyprland.start", function()
     -- hl.exec_cmd("hyprpaper")
 
     -- Arayüz
-    hl.exec_cmd("waybar")
+    -- stdout/stderr journal'a: exec_cmd onları /dev/null'a bağlıyor, waybar'ın
+    -- uyarıları hiçbir yerde kalmıyordu. Oku: journalctl -t waybar
+    hl.exec_cmd("systemd-cat -t waybar waybar")
     hl.exec_cmd("mako")
     hl.exec_cmd("hypridle")
     -- Düşük pil bildirimi. Eşik burada değil UPower'da (/etc/UPower/UPower.conf);

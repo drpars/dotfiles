@@ -9,4 +9,5 @@ killall -q waybar
 while pgrep -x waybar >/dev/null; do sleep 1; done
 
 # 3. Waybar'ı arka planda başlat
-waybar &
+# Çıktı journal'a (autostart.lua ile aynı): journalctl -t waybar
+systemd-cat -t waybar waybar &
