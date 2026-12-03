@@ -102,6 +102,14 @@
     "max-length": 65
   },
 
+  "hyprland/submap": {
+    // Yalnız simge. tooltip-format bu modülde yok (man waybar-hyprland-submap,
+    // 0.16; denendi, tooltip hiç çıkmadı). Çıkış: tıkla ya da Esc.
+    "format": "󰩨",
+    "tooltip": false,
+    "on-click": "hyprctl dispatch 'hl.dsp.submap(\"reset\")'"
+  },
+
   "custom/lock_screen": {
     "format": "",
     "return-type": "",

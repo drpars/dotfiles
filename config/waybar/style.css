@@ -149,6 +149,18 @@ tooltip label {
   padding: 0 20px 0 10px;
 }
 
+/* Mod göstergesi: yalnız submap açıkken görünür (default'ta modül gizli).
+   Barda tek kırmızı zemin — ALT+R ile fark edilmeden girilen resize modu
+   bütün SUPER kısayollarını susturuyordu. */
+#submap {
+  background: #f7768e;
+  color: #1a1b26;
+  font-weight: bold;
+  margin: 8px 10px 0 0;
+  padding: 0 14px;
+  border-radius: 10px;
+}
+
 #window {
   font-family: "JetBrainsMono Nerd Font Bold Italic";
   font-style: italic;
