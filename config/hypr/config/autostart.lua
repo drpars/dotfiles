@@ -26,6 +26,10 @@ hl.on("hyprland.start", function()
     -- Makine koruması gerekmiyor: pili olmayan makinede DisplayDevice'ın Type'ı
     -- Battery değil ve betik hemen çıkıyor.
     hl.exec_cmd("~/.config/scripts/batwarn.py")
+    -- Pilde 60 Hz, fişte yerel mod — yalnız fiş takılıp çekildiğinde ve
+    -- girişte; arada SUPER+H kazanır. Pilsiz makinede hemen çıkar.
+    -- Oku: journalctl -t refreshrate-auto
+    hl.exec_cmd("systemd-cat -t refreshrate-auto ~/.config/scripts/refreshrate-auto.py")
 
     -- Pano
     hl.exec_cmd("wl-paste --type text --watch cliphist store")

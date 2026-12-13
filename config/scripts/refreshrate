@@ -3,7 +3,7 @@
 #
 #   refreshrate            -- toggle (argümansız biçim de budur)
 #   refreshrate toggle
-#   refreshrate set <hz>
+#   refreshrate set <hz>|low|native
 #   refreshrate get        -- yuvarlanmış güncel hız, tek sayı
 #   refreshrate status     -- waybar custom modülü için JSON
 #
@@ -12,9 +12,12 @@
 # vardı ama kullanımı yoktu: kaldıraç yalnız ölçüm harness'ının içinde
 # yaşıyordu. Bu betik onu günlük kullanıma çıkarır.
 #
-# POLİTİKA YOK, YALNIZ ANAHTAR: "pilde otomatik 60'a in" bilerek yazılmadı
-# (kullanıcı kararı, 2026-08-12). Fişte 165 isteyip pilde 60 istemek her zaman
-# doğru değil — pilde oyun da oynanır, fişte de metin okunur.
+# POLİTİKA KENARDA, ANAHTAR ARADA: pilde 60, fişte yerel mod artık otomatik
+# (kullanıcı kararı, 2026-12-13; 2026-08-12'deki "politika yok" kararının
+# yerine). Otomatiği refreshrate-auto.py yapar, yalnız fiş takılıp çekildiğinde
+# ve girişte, bu betiğin `set low|native`'iyle. Arada `toggle` (SUPER+H, bar
+# tıklaması) kazanır ve sonraki fiş değişimine kadar geçerli kalır — 08-12
+# itirazı ("pilde oyun da oynanır, fişte de metin okunur") böyle karşılanıyor.
 #
 # MAKİNE KAPSAMI: özellik pille çalışan makineye özgü ve bunu betik kendi
 # söylüyor — `toggle` ve bardaki gösterge pilsiz makinede kapalı, `set <hz>`
@@ -111,6 +114,16 @@ rate_available() {
 set_hz() {
   local hz=$1 lua out got
   [ -n "$mon_mode" ] || die "MONITOR_MODE boş — bu makine için ~/.config/hosts/ kaydı yok"
+
+  # Zaten o hızdaysa modu yeniden uygulama: aynı mod da panelin bir kez
+  # kararması demek, ve otomatik girişte çoğu zaman tam bu durum oluyor.
+  got=$(cur_hz)
+  if [ -n "$got" ] && [ "$got" -ge "$((hz - 1))" ] && [ "$got" -le "$((hz + 1))" ]; then
+    pkill -RTMIN+$SIGNAL waybar 2>/dev/null || true
+    printf '%s\n' "$got"
+    return 0
+  fi
+
   rate_available "$hz" || die "panel ${hz} Hz sunmuyor; mevcut: $(hyprctl monitors -j | panel_json | jq -r '[.availableModes[]?] | join(", ")')"
 
   lua="hl.monitor({output=\"$mon_out\", mode=\"${mon_mode%@*}@$hz\", position=\"$mon_pos\""
@@ -183,13 +196,31 @@ case "${1-toggle}" in
       tip="Panel ${hz} Hz — yerel mod."
       has_battery && tip="Panel ${hz} Hz — yerel mod.\n60 Hz'e inmek pilde 5,46 W kazandırıyor (ölçüldü)."
     fi
+    # Otomatiğin durumu: kilidin TUTULUYOR olması, dosyanın varlığı değil
+    # (süreç ölünce dosya kalır, kilit kalmaz). flock -n tutulmuşsa 1 döner.
+    if has_battery; then
+      lock="${XDG_RUNTIME_DIR:-/tmp}/refreshrate-auto-${HYPRLAND_INSTANCE_SIGNATURE:-none}.lock"
+      if [ -e "$lock" ] && ! flock -n "$lock" true 2>/dev/null; then
+        tip="$tip\nOtomatik: pilde ${LOW} Hz, fişte ${native} Hz. Tık / SUPER+H sonraki fiş değişimine kadar geçerli."
+      else
+        tip="$tip\nOtomatik KAPALI (refreshrate-auto.py çalışmıyor)."
+      fi
+    fi
     printf '{"text":"󰍹 %s","class":"%s","tooltip":"%s"}\n' "$hz" "$cls" "$tip"
     ;;
 
   set)
-    [ $# -ge 2 ] || die "kullanım: refreshrate set <hz>"
-    case "$2" in *[!0-9]*|'') die "hz bir tamsayı olmalı: $2" ;; esac
-    set_hz "$2" >/dev/null
+    [ $# -ge 2 ] || die "kullanım: refreshrate set <hz>|low|native"
+    # low/native: hız bilgisi tek yerde, bu betikte kalsın diye
+    # (refreshrate-auto.py sayı bilmez).
+    case "$2" in
+      low)    hz=$LOW ;;
+      native) [ -n "$native" ] || die "MONITOR_MODE boş — bu makine için ~/.config/hosts/ kaydı yok"
+              hz=$native ;;
+      *[!0-9]*|'') die "hz bir tamsayı, low ya da native olmalı: $2" ;;
+      *)      hz=$2 ;;
+    esac
+    set_hz "$hz" >/dev/null
     ;;
 
   toggle)
