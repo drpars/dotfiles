@@ -14,6 +14,10 @@
 #   2. Diff dogru mu? — PKGBUILD surumlenen bir dosya; degisiklik derlemeden
 #      once gorunur olur, ve geri almak tek komuttur.
 #
+# KURULUM BASARILIYSA PKGBUILD'i KENDISI COMMIT'LER (push etmez): yalniz o
+# dosya, ve yalniz HEAD'e gore farki betigin yazdigi uc satirsa. Elle yapilmis
+# baska bir degisiklik varsa commit atmaz, komutu basar.
+#
 # `pacman --noconfirm` KULLANILMIYOR: kurulum onayini pacman'in kendisi sorar.
 # PKGBUILD'in yeri: betigin GERCEK yolundan (symlink cozulerek) depo koku,
 # oradan pkgbuild/nuvio/PKGBUILD; NUVIO_PKGBUILD ile degistirilebilir.
@@ -34,7 +38,7 @@ tag=""
 for arg in "$@"; do
   case $arg in
     --check) check_only=1 ;;
-    -h|--help) sed -n '2,19p' "$SELF"; exit 0 ;;
+    -h|--help) sed -n '2,23p' "$SELF"; exit 0 ;;
     -*) echo "error: unknown option: $arg" >&2; exit 2 ;;
     *) tag=$arg ;;
   esac
@@ -187,17 +191,43 @@ else
   echo "==> PKGBUILD updated"
 fi
 
-uncommitted=0
-if git -C "$PKGDIR" rev-parse --git-dir >/dev/null 2>&1 &&
-   ! git -C "$PKGDIR" diff --quiet -- "$PKGBUILD"; then
-  uncommitted=1
-fi
+# PKGBUILD'i commit'ler -- yalniz kurulu paket bu PKGBUILD'le eslesirken
+# cagrilir. Kapsam HEAD'e gore: commit'lenmemis ONCEKI bir bump de (yalniz uc
+# satir oldugu icin) bu commit'e girer, cunku kurulu olan zaten bu dosya.
+# Uc satir disinda bir fark varsa o fark kullanicinindir: commit atilmaz.
+# Commit basarisizsa (ornegin imza anahtari agent'ta yok) degisiklik yerinde
+# kalir ve betigin cikis kodu bozulmaz -- kurulum zaten bitti.
+commit_pkgbuild() {
+  git -C "$PKGDIR" rev-parse --git-dir >/dev/null 2>&1 || return 0
+  git -C "$PKGDIR" diff --quiet HEAD -- "$PKGBUILD" && return 0
+  local other
+  other=$(git -C "$PKGDIR" diff -U0 HEAD -- "$PKGBUILD" |
+    grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' |
+    grep -vE '^[+-](_tag|_asset|sha256sums)=' || true)
+  if [[ -n $other ]]; then
+    echo "==> not committing: PKGBUILD has edits besides the three release lines:"
+    sed 's/^/      /' <<<"$other"
+    echo "    review and commit by hand:"
+    echo "      git -C $PKGDIR diff HEAD -- $PKGBUILD"
+    return 0
+  fi
+  if git -C "$PKGDIR" commit -q -F - -- "$PKGBUILD" <<EOF
+pkgbuild: nuvio $tag
+
+Committed by nuvio-update after the installed package matched this PKGBUILD.
+EOF
+  then
+    echo "==> committed: $(git -C "$PKGDIR" log -1 --format='%h %s')"
+    echo "    (not pushed)"
+  else
+    echo "warning: git commit failed; PKGBUILD left as is. Commit it with:" >&2
+    echo "    git -C $PKGDIR commit -- $PKGBUILD" >&2
+  fi
+}
 
 if ((!changed && up_to_date)); then
   echo "==> nothing to do: installed package matches this PKGBUILD"
-  ((uncommitted)) && echo "    note: PKGBUILD differs from the last commit (an earlier bump
-          was not committed); commit it:
-          git -C $PKGDIR commit -- $PKGBUILD"
+  commit_pkgbuild
   exit 0
 fi
 
@@ -233,7 +263,15 @@ export BUILDDIR="$CACHE" SRCDEST="$CACHE" PKGDEST="$CACHE" LOGDEST="$CACHE"
 
 if makepkg -si; then
   echo
-  echo "==> done: $(pacman -Q nuvio-desktop-local)"
+  now=$(pacman -Q nuvio-desktop-local 2>/dev/null || true)
+  echo "==> done: ${now:-nuvio-desktop-local not installed}"
+  # makepkg'in rc'si "kuruldu" demek degil -- olcut kurulu surumun kendisi.
+  now_ver=${now#* }; now_ver=${now_ver%-*}
+  if [[ -n $now ]] && [[ $(vercmp "$now_ver" "$target_ver") == 0 ]]; then
+    commit_pkgbuild
+  else
+    echo "==> not committing: installed version is not $target_ver"
+  fi
 else
   rc=$?
   echo >&2

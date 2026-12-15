@@ -12,7 +12,7 @@ function y() {
 # Uyari metninin tek sahibi: hem taze olcum hem damgadan yeniden basma buradan
 # gecer, yani bicim iki yerde ayri ayri bakim istemiyor.
 function _yazi_pkg_behind_msg() {
-	print -P -- "%F{#e0af68}yazi eklentileri geride%f: ${(j:, :)@} — %F{#7aa2f7}ya pkg upgrade%f"
+	print -P -- "%F{#e0af68}yazi eklentileri geride%f: ${(j:, :)@} — %F{#7aa2f7}yazi-pkg-upgrade%f"
 }
 
 # Eklentiler geride mi -- OLCUM gunde bir, UYARI her cikista, yazi KAPANDIKTAN
@@ -29,7 +29,9 @@ function _yazi_pkg_behind_msg() {
 # YERINDE yeniden yazar, ve ikisi de sürümlenen dosya -- sonraki oturumun
 # `git status --short`'u kimsenin dokunmadigi kirli dosyalar gorur; (b) kosan
 # eklenti kodunu gozden gecirmeden degistirir. Burada yalnizca SORULUYOR:
-# yukseltmeyi kullanici baslatir, diff'i okur, commit eder.
+# yukseltmeyi kullanici `yazi-pkg-upgrade` ile baslatir (config/scripts/);
+# o, ne degistigini gosterip onay alarak commit'ler. Commit'i kullaniciya
+# birakan eski bicimde kimse atmiyordu (2026-12-15).
 #
 # Neden aracin kendisi degil: `ya pkg` alt komutlari add/delete/install/list/
 # upgrade -- check ya da dry-run YOK, ve `ya pkg list` yalnizca YEREL rev

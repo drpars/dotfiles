@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# yazi eklentilerini yukselt, ne degistigini goster, onay alip commit'le.
+#
+#   yazi-pkg-upgrade              # hepsi
+#   yazi-pkg-upgrade <id>...      # yalniz bunlar (ya pkg upgrade'e aynen gider)
+#
+# Neden sarmalayici: `ya pkg upgrade` package.toml'u ve eklenti agacini
+# YERINDE yeniden yaziyor, ikisi de bu depoda surumlenen dosya; commit'i
+# kimse atmayinca degisiklik depoda sahipsiz kaliyordu (kullanici bildirdi,
+# 2026-12-15). `ya`'ya kanca takilamiyor, o yuzden commit buradan.
+#
+# Kapsam yalniz `ya`'nin yazdigi yollar: config/yazi/{package.toml,plugins,
+# flavors}. O yollarda ONCEDEN commit'lenmemis bir degisiklik varsa betik hic
+# baslamaz -- yoksa elle yapilmis bir duzenleme yukseltmeyle ayni commit'e
+# girerdi. Commit onayla atilir (eklenti kodu gozden gecirilmeden degisiyor;
+# diff'i okuma firsati bu soru), push edilmez.
+
+set -euo pipefail
+
+SELF=$(readlink -f -- "${BASH_SOURCE[0]}")
+DOTFILES=$(cd -- "$(dirname -- "$SELF")/../.." && pwd)
+PT=config/yazi/package.toml
+PATHS=("$PT" config/yazi/plugins config/yazi/flavors)
+
+case ${1:-} in
+  -h|--help) sed -n '2,17p' "$SELF"; exit 0 ;;
+esac
+
+command -v ya >/dev/null || { echo "error: ya not found" >&2; exit 1; }
+cd -- "$DOTFILES"
+[[ -f $PT ]] || { echo "error: no $PT in $DOTFILES" >&2; exit 1; }
+
+dirty=$(git status --porcelain -- "${PATHS[@]}")
+if [[ -n $dirty ]]; then
+  echo "error: uncommitted changes in the yazi package paths:" >&2
+  sed 's/^/    /' <<<"$dirty" >&2
+  echo "  Commit or discard them first, or run 'ya pkg upgrade' directly" >&2
+  echo "  (then nothing is committed for you)." >&2
+  exit 1
+fi
+
+# "use rev" ciftleri; package.toml bloklari `use = "..."` sonra `rev = "..."`.
+revs() { awk -F'"' '/^use = /{u=$2} /^rev = /{print u, $2}'; }
+
+old=$(revs <"$PT")
+ya pkg upgrade "$@"
+
+if [[ -z $(git status --porcelain -- "${PATHS[@]}") ]]; then
+  echo "==> nothing changed; plugins already up to date"
+  exit 0
+fi
+
+new=$(revs <"$PT")
+changes=$(join <(sort <<<"$old") <(sort <<<"$new") | awk '$2 != $3 {print $1, $2, "->", $3}')
+
+echo
+echo "--- changed revisions ---"
+if [[ -n $changes ]]; then sed 's/^/  /' <<<"$changes"; else echo "  (none; files changed without a rev change)"; fi
+echo
+echo "--- files ---"
+git -c color.status=always status --short -- "${PATHS[@]}" | sed 's/^/  /'
+git --no-pager diff --stat -- "${PATHS[@]}" | tail -1
+echo "  code diff:  git -C $DOTFILES diff -- config/yazi/plugins config/yazi/flavors"
+echo
+
+if [[ -t 0 ]]; then
+  read -rp "Commit? [y/N]: " answer || answer=""
+else
+  read -r answer || answer=""
+fi
+case ${answer,,} in
+  y|yes|e|evet) ;;
+  *) echo "==> left uncommitted. To undo the upgrade:"
+     echo "     git -C $DOTFILES checkout -- ${PATHS[*]}"
+     echo "     git -C $DOTFILES clean -nd -- ${PATHS[*]}   # new files, if any (-n: list only)"
+     exit 0 ;;
+esac
+
+# Konu satiri depo basina: monorepo (yazi-rs/plugins:x) tek girdiye iner.
+subject=$(awk '{split($1, a, ":"); k=a[1] " " $2 " -> " $4; if (!(k in s)) {s[k]=1; o=o (o ? ", " : "") k}} END {print o}' <<<"$changes")
+git add -- "${PATHS[@]}"
+if git commit -q -F - -- "${PATHS[@]}" <<EOF
+yazi: ya pkg upgrade${subject:+ — $subject}
+
+${changes:-No rev change; files rewritten by ya pkg upgrade.}
+
+Committed by yazi-pkg-upgrade.
+EOF
+then
+  echo "==> committed: $(git log -1 --format='%h %s')"
+  echo "    (not pushed)"
+else
+  echo "warning: git commit failed; the upgrade is left staged. Commit it with:" >&2
+  echo "    git -C $DOTFILES commit -- ${PATHS[*]}" >&2
+  exit 1
+fi
