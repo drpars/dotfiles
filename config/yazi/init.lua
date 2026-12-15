@@ -90,6 +90,23 @@ require("sduf"):setup({
 -- bos doner; bildirim sonduktan sonra sayiyi gorunur tutan sey budur.
 require("what-size"):setup()
 
+-- Durum cubugunda imlecin ustundeki girdinin mtime'i, izinlerin solunda.
+-- Sira: what-size 400, yerlesik perm 1000 -> 900 ikisinin arasi. Yil hep
+-- yazili; yerlesik Linemode:mtime'in "bu yil saat / eski yil yil" kaymasi
+-- tek alanda okunmuyor. Klasorde mtime yalniz DOGRUDAN icerik eklenip
+-- silinince degisir, alt agactaki duzenlemeyi gostermez.
+Status:children_add(function(self)
+	local h = self._current.hovered
+	local t = h and h.cha.mtime
+	if not t or t == 0 then
+		return ""
+	end
+	return ui.Line {
+		ui.Span(" " .. os.date("%Y-%m-%d %H:%M", math.floor(t))):style(th.status.perm_type),
+		ui.Span(" "),
+	}
+end, 900, Status.RIGHT)
+
 -- Kopya/tasima bitince bildirim -- eklenti degil, iki DDS aboneligi.
 -- Bosluk suydu: yazi bir yapistirmanin BITTIGINI hicbir yerde soylemiyordu;
 -- durum cubugundaki `progress` ve `w` (tasks:show) surerken bilgi veriyor,
