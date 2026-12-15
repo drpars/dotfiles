@@ -1,0 +1,292 @@
+#!/bin/bash
+# appimage-sync — ~/AppImages içindeki her AppImage için uygulama menüsüne
+# (rofi drun) ikonlu bir kısayol üretir; AppImage gidince kısayolu da siler.
+#
+#   appimage-sync                  -- eşitle (systemd path birimi de bunu çağırır)
+#   appimage-sync --force          -- damgaya bakmadan hepsini yeniden üret
+#   appimage-sync --trust-runtime  -- unsquashfs yoksa, AppImage'in KENDİ
+#                                     açıcısıyla çıkar (dosyayı çalıştırır)
+#
+# Her dosya için tek satır basar: ok / new / updated / removed / skip / error.
+# Çıkış kodu: hata yoksa 0, en az bir `error` varsa 1.
+#
+# NEDEN DOSYAYI ÇALIŞTIRMIYOR: klasör otomatik izleniyor. AppImage'in kendi
+# `--appimage-extract`'ı dosyanın içindeki runtime'ı koşturur; yani klasöre
+# bir dosya düşmesi, tıklamadan, o dosyanın kodunu çalıştırmak olurdu.
+# Varsayılan yol `unsquashfs` (squashfs-tools): imajı yalnız OKUR. Runtime
+# yolu yalnız elle verilen --trust-runtime ile açılır; systemd birimi onu
+# hiç vermez.
+#
+# KİSAYOL NEREYE: ~/.local/share/applications ve ~/.local/share/icons bu
+# makinede ~/.dotfiles'a symlink. Üretilen dosyalar `appimage-` önekiyle
+# yazılır ve depoda .gitignore'dadır; Exec= ve Icon= bu makinenin mutlak
+# yolunu taşıdığı için sürümlenmez. Betik YALNIZ X-AppImage-Sync-Source
+# anahtarını taşıyan dosyaları siler — elle yazılmış kısayola dokunmaz.
+#
+# ÖLÇÜLDÜ (2026-12-15, EpicGamesLauncher-x86_64.AppImage):
+#   - squashfs konumu = e_shoff + e_shentsize*e_shnum; runtime'ın
+#     `--appimage-offset`'iyle aynı sayı (944632), orada `hsqs`, zstd.
+#   - Kökteki .desktop ve .DirIcon SYMLINK. .DirIcon derleme makinesinin
+#     mutlak yolunu gösteriyor (/runner/.../X.AppDir/x.png) — bağ AppDir
+#     köküne göre çözülür, aşağıda fetch().
+#   - unsquashfs 4.7.5 kolu: aşağıdaki ilk koşu (2026-12-15).
+
+set -euo pipefail
+# Büyük/küçük harf ve glob işlemleri yerelden bağımsız: tr_TR'de "I" ↔ "i"
+# eşlenmiyor (nvme-dualboot'ta ölçülmüş tuzak, 2026-12-06).
+export LC_ALL=C
+shopt -s nullglob nocaseglob
+
+DIR="${APPIMAGE_DIR:-$HOME/AppImages}"
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+APPS="$DATA/applications"
+ICONS="$DATA/icons/appimage"
+PREFIX=appimage-
+KEY_SRC=X-AppImage-Sync-Source
+KEY_STAMP=X-AppImage-Sync-Stamp
+
+force=0 trust=0
+for a in "$@"; do
+  case $a in
+    --force) force=1 ;;
+    --trust-runtime) trust=1 ;;
+    -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "appimage-sync: bilinmeyen argüman: $a" >&2; exit 2 ;;
+  esac
+done
+
+# Bağımlılıklar: eksik olan hepsi paket adıyla TEK mesajda söylenir.
+# update-desktop-database aynı paketten (desktop-file-utils); MimeType'lı
+# kısayolun (ör. Epic'in giriş dönüşü) bağlanması için gerekli.
+missing=()
+for dep in desktop-file-validate:desktop-file-utils update-desktop-database:desktop-file-utils \
+           file:file flock:util-linux od:coreutils; do
+  command -v "${dep%%:*}" >/dev/null || missing+=("${dep#*:}")
+done
+if command -v unsquashfs >/dev/null; then
+  backend=unsquashfs
+elif (( trust )); then
+  backend=runtime
+else
+  missing+=(squashfs-tools)
+fi
+if (( ${#missing[@]} )); then
+  echo "appimage-sync: gereken paket(ler) yok: $(printf '%s\n' "${missing[@]}" | sort -u | tr '\n' ' ')" >&2
+  echo "  kur: sudo pacman -S --needed $(printf '%s\n' "${missing[@]}" | sort -u | tr '\n' ' ')" >&2
+  [[ " ${missing[*]} " == *" squashfs-tools "* ]] &&
+    echo "  (yalnız squashfs-tools eksikse, AppImage'i çalıştırarak: appimage-sync --trust-runtime)" >&2
+  exit 1
+fi
+
+# Aynı anda iki koşu olmasın (path birimi art arda tetikleyebilir). Bekler,
+# düşürmez: sıradaki koşu son değişikliği görsün.
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/appimage-sync.lock"
+flock -w 300 9
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+errors=0 changed=0
+
+say() { printf '%-8s %s\n' "$1" "$2"; }
+
+is_appimage2() {  # bayt 8..10 = "AI\x02"
+  [[ $(head -c 11 "$1" | tail -c 3 | od -An -tx1 | tr -d ' \n') == 414902 ]]
+}
+
+sq_offset() {  # ELF bölüm başlıklarının bittiği yer = squashfs'in başı
+  local f=$1 shoff shentsize shnum off
+  shoff=$(od -An -tu8 -j40 -N8 "$f" | tr -d ' ')
+  shentsize=$(od -An -tu2 -j58 -N2 "$f" | tr -d ' ')
+  shnum=$(od -An -tu2 -j60 -N2 "$f" | tr -d ' ')
+  off=$(( shoff + shentsize * shnum ))
+  [[ $(dd if="$f" bs=1 skip="$off" count=4 2>/dev/null) == hsqs ]] || return 1
+  echo "$off"
+}
+
+# extract PATTERN: root altına çıkarır. Eşleşme yoksa sessiz; eksikliği
+# çağıran dosyanın yokluğundan görür.
+extract() {
+  case $backend in
+    unsquashfs)
+      unsquashfs -q -n -f -o "$off" -d "$root" "$img" "$1" >/dev/null 2>&1 || true ;;
+    runtime)
+      ( cd "$work/$id" && timeout 60 "$img" --appimage-extract "$1" >/dev/null 2>&1 ) || true ;;
+  esac
+}
+
+# fetch REL: çıkarır; symlink ise hedefini de çıkarıp izler (en çok 8 adım).
+# Mutlak hedef AppDir köküne göre okunur: "/…/X.AppDir/a/b" → "a/b",
+# "/a/b" → "a/b". Son düz dosyanın root'a göre yolunu basar.
+fetch() {
+  local rel=$1 n=0 t
+  while :; do
+    [[ -e "$root/$rel" || -L "$root/$rel" ]] || extract "$rel"
+    if [[ -L "$root/$rel" ]]; then
+      (( ++n > 8 )) && return 1
+      t=$(readlink "$root/$rel")
+      if [[ $t == /* ]]; then
+        if [[ $t == *.AppDir/* ]]; then t=${t#*.AppDir/}; else t=${t#/}; fi
+      else
+        t=$(dirname "$rel")/$t
+      fi
+      rel=$(realpath -m --relative-to=/ "/$t")
+      continue
+    fi
+    [[ -f "$root/$rel" ]] || return 1
+    printf '%s\n' "$rel"
+    return 0
+  done
+}
+
+slug() {
+  local s
+  s=$(basename "$1")
+  s=${s%.appimage}; s=${s%.AppImage}; s=${s%.APPIMAGE}
+  s=${s,,}
+  # Mimari eki kimliğe girmez: Foo-x86_64 → foo. Sürüm eki girer — yeni
+  # sürüm yeni dosya adıyla gelirse eski kısayol sahipsiz kalıp silinir.
+  s=$(printf '%s' "$s" | sed -E 's/[-_.](x86[-_]64|amd64|aarch64|arm64|i[3-6]86)$//')
+  s=$(printf '%s' "$s" | tr -c 'a-z0-9' '-' | tr -s '-')
+  s=${s#-}; s=${s%-}
+  printf '%s\n' "${s:-app}"
+}
+
+find_icon() {  # $1 = Icon= adı; bulduğu dosyanın root'a göre yolunu basar
+  local n=$1 s c
+  if [[ -n $n ]]; then
+    extract "usr/share/icons/hicolor/*/apps/$n.*"
+    for c in "usr/share/icons/hicolor/scalable/apps/$n.svg" \
+             $(for s in 512 256 192 128 96 64 48 32 24 16; do
+                 echo "usr/share/icons/hicolor/${s}x${s}/apps/$n.png"; done) \
+             "$n.png" "$n.svg"; do
+      fetch "$c" 2>/dev/null && return 0
+    done
+  fi
+  fetch .DirIcon
+}
+
+render() {  # $1 gömülü .desktop → stdout
+  EXEC="\"$img\"" ICON="$icon_dest" SRC="$img" STAMP="$stamp" awk '
+    /^\[/ {
+      sec = $0; print
+      if (sec == "[Desktop Entry]") {
+        print "X-AppImage-Sync-Source=" ENVIRON["SRC"]
+        print "X-AppImage-Sync-Stamp=" ENVIRON["STAMP"]
+        if (ENVIRON["ICON"] != "") print "Icon=" ENVIRON["ICON"]
+        seen = 1
+      }
+      next
+    }
+    /^X-AppImage-Sync-(Source|Stamp)[ \t]*=/ { next }
+    /^TryExec[ \t]*=/ { next }
+    sec == "[Desktop Entry]" && ENVIRON["ICON"] != "" && /^Icon[ \t]*=/ { next }
+    /^Exec[ \t]*=/ {
+      v = $0; sub(/^Exec[ \t]*=[ \t]*/, "", v)
+      if (substr(v, 1, 1) == "\"") { i = index(substr(v, 2), "\""); rest = i ? substr(v, i + 2) : "" }
+      else { i = index(v, " "); rest = i ? substr(v, i) : "" }
+      print "Exec=" ENVIRON["EXEC"] rest; ex = 1
+      next
+    }
+    { print }
+    END { if (!seen || !ex) exit 3 }
+  ' "$1"
+}
+
+sync_one() {
+  img=$1
+  local name stamp_old src_old
+  name=$(basename "$img")
+
+  if [[ $img == *[\"\`\$\\%]* ]]; then
+    say skip "$name (adda desteklenmeyen karakter: \" \` \$ \\ %)"; return
+  fi
+  if ! is_appimage2 "$img"; then
+    say skip "$name (type 2 AppImage değil)"; return
+  fi
+  if [[ ! -x $img ]]; then
+    chmod u+x "$img"; say fixed "$name (çalıştırma izni verildi)"
+  fi
+
+  id=$(slug "$img")
+  desk="$APPS/$PREFIX$id.desktop"
+  stamp=$(stat -c '%s:%Y' "$img")
+
+  if [[ -f $desk ]]; then
+    src_old=$(sed -n "s/^$KEY_SRC=//p" "$desk" | head -1)
+    if [[ -n $src_old && $src_old != "$img" && -e $src_old ]]; then
+      say error "$name (kısayol adı $PREFIX$id başka dosyaya ait: $src_old)"
+      errors=$((errors + 1)); return
+    fi
+    stamp_old=$(sed -n "s/^$KEY_STAMP=//p" "$desk" | head -1)
+    if (( ! force )) && [[ $src_old == "$img" && $stamp_old == "$stamp" ]]; then
+      say ok "$name"; return
+    fi
+  fi
+
+  off=$(sq_offset "$img") || { say error "$name (squashfs bulunamadı — dosya yarım mı?)"; errors=$((errors + 1)); return; }
+  mkdir -p "$work/$id"; root="$work/$id/squashfs-root"; rm -rf "$root"; mkdir -p "$root"
+
+  extract '*.desktop'
+  local c embedded=""
+  for c in "$root"/*.desktop; do
+    embedded=$(fetch "${c#"$root"/}") && break
+  done
+  if [[ -z $embedded ]]; then
+    say error "$name (içinde .desktop yok ya da okunamadı)"; errors=$((errors + 1)); return
+  fi
+
+  local icon_name icon_rel mime ext
+  icon_name=$(awk '/^\[/{s=$0; next} s=="[Desktop Entry]" && /^Icon[ \t]*=/ {sub(/^Icon[ \t]*=[ \t]*/, ""); print; exit}' "$root/$embedded")
+  icon_name=$(basename "${icon_name:-x}"); icon_name=${icon_name%.png}; icon_name=${icon_name%.svg}
+  icon_dest=""
+  if icon_rel=$(find_icon "$icon_name"); then
+    mime=$(file -b --mime-type "$root/$icon_rel")
+    case $mime in image/png) ext=png ;; image/svg+xml) ext=svg ;; *) ext="" ;; esac
+    if [[ -n $ext ]]; then
+      mkdir -p "$ICONS"; rm -f "$ICONS/$id.png" "$ICONS/$id.svg"
+      icon_dest="$ICONS/$id.$ext"
+      install -m644 "$root/$icon_rel" "$icon_dest"
+    fi
+  fi
+
+  local out="$work/$id.desktop" verb=new
+  [[ -f $desk ]] && verb=updated
+  if ! render "$root/$embedded" > "$out"; then
+    say error "$name (.desktop dönüştürülemedi)"; errors=$((errors + 1)); return
+  fi
+  if ! desktop-file-validate "$out" >"$work/$id.validate" 2>&1; then
+    say error "$name (desktop-file-validate: $(grep -m1 error "$work/$id.validate"))"
+    errors=$((errors + 1)); return
+  fi
+  mkdir -p "$APPS"
+  install -m644 "$out" "$desk"
+  changed=$((changed + 1))
+  local note=" (ikon bulunamadı)"
+  [[ -n $icon_dest ]] && note=""
+  say "$verb" "$name → $PREFIX$id.desktop$note"
+}
+
+if [[ -d $DIR ]]; then
+  for f in "$DIR"/*.appimage; do
+    [[ -f $f ]] && sync_one "$f"
+  done
+fi
+
+# Sahipsiz kısayollar: kaynağı artık yoksa sil. Yalnız bizim anahtarımızı
+# taşıyan dosyalar — anahtarı olmayan appimage-*.desktop elle yazılmıştır.
+for d in "$APPS/$PREFIX"*.desktop; do
+  src=$(sed -n "s/^$KEY_SRC=//p" "$d" | head -1)
+  [[ -n $src ]] || continue
+  [[ -e $src ]] && continue
+  id=$(basename "$d" .desktop); id=${id#"$PREFIX"}
+  rm -f "$d" "$ICONS/$id.png" "$ICONS/$id.svg"
+  changed=$((changed + 1))
+  say removed "$PREFIX$id.desktop (kaynak yok: $src)"
+done
+
+if (( changed )) && command -v update-desktop-database >/dev/null; then
+  update-desktop-database -q "$APPS" || true
+fi
+
+(( errors == 0 ))

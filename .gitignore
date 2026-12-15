@@ -14,6 +14,9 @@ config/systemd/user/*.wants/
 # update-desktop-database ciktisini buraya yaziyor. Uretilen onbellek,
 # depoya girmez.
 local/share/applications/mimeinfo.cache
+# desktop-file-utils 0.29 ayni cagrida ikinci bir onbellek de yaziyor
+# (ilk kez appimage-sync'in kosusunda goruldu, 2026-12-15).
+local/share/applications/intent.cache
 
 # Ayni dizine dusen ikinci uretilmis dosya. XDG'nin ARTIK KULLANILMAYAN
 # mimeapps konumu; GUI "birlikte ac" diyaloglari bos bir dosya olarak
@@ -30,6 +33,11 @@ local/share/applications/waydroid.*.desktop
 # ~/.local/share/icons da symlink: Steam bir oyunun kisayolunu olustururken
 # ikonunu buraya yaziyor. Karsiligi olan .desktop depoda yok, uretilmis dosya.
 local/share/icons/hicolor/*/apps/steam_icon_*.png
+
+# config/scripts/appimage-sync ~/AppImages'taki her AppImage icin kisayol ve
+# ikon uretiyor; Exec= ve Icon= bu makinedeki MUTLAK yolu gosteriyor.
+local/share/applications/appimage-*.desktop
+local/share/icons/appimage/
 
 
 # GTK dosya yoneticisi yer imleri: kullanici durumu ve yerele bagli

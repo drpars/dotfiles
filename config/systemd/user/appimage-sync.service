@@ -1,0 +1,10 @@
+[Unit]
+Description=AppImage menu kisayollarini esitler (appimage-sync)
+# Klasor yoksa sessizce atlanir; yeni makinede ~/AppImages elle acilir.
+ConditionPathIsDirectory=%h/AppImages
+
+[Service]
+Type=oneshot
+# --trust-runtime BILEREK yok: otomatik kosu AppImage'i hicbir zaman
+# calistirmaz; squashfs-tools eksikse servis paket adini basip duser.
+ExecStart=%h/.config/scripts/appimage-sync

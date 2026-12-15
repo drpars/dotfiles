@@ -1,0 +1,13 @@
+[Unit]
+Description=~/AppImages degisince menu kisayollarini esitler (appimage-sync)
+
+[Path]
+# Dizine dosya girip cikinca (mv, rm, yazmasi biten dosya) tetikler. Yarim
+# kalmis bir kopya erken tetiklerse betik "squashfs bulunamadi" der ve dosya
+# kapaninca gelen ikinci tetikte tamamlar; damga (boy:mtime) tekrar kosuyu
+# zararsiz kilar.
+PathChanged=%h/AppImages
+Unit=appimage-sync.service
+
+[Install]
+WantedBy=default.target
