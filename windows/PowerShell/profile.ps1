@@ -70,6 +70,12 @@ if (Get-Module -ListAvailable PSFzf) {
     Set-PSReadLineKeyHandler -Key Tab -ScriptBlock { Invoke-FzfTabCompletion }
 }
 
+# --- Imlec: Claude masaustu terminali, Windows Terminal'deki gibi ---
+# Yanip sonen ince cubuk (DECSCUSR 5) + TokyoNight imlec rengi (OSC 12).
+if ($env:TERM_PROGRAM -eq 'claude-desktop') {
+    [Console]::Write("`e[5 q`e]12;#C0CAF5`e\")
+}
+
 # --- Prompt (windows/starship.toml, STARSHIP_CONFIG variables.ps1'de) ---
 if (Get-Command starship -ErrorAction SilentlyContinue) {
     Invoke-Expression (& starship init powershell --print-full-init | Out-String)
