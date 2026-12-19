@@ -39,6 +39,10 @@
       "Source": "main"
     },
     {
+      "Name": "gcc",
+      "Source": "main"
+    },
+    {
       "Name": "git",
       "Source": "main"
     },
@@ -71,11 +75,19 @@
       "Source": "extras"
     },
     {
+      "Name": "python",
+      "Source": "main"
+    },
+    {
       "Name": "ripgrep",
       "Source": "main"
     },
     {
       "Name": "starship",
+      "Source": "main"
+    },
+    {
+      "Name": "tree-sitter",
       "Source": "main"
     },
     {
