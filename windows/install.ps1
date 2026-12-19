@@ -88,17 +88,34 @@ if (Get-Command scoop -ErrorAction SilentlyContinue) {
     }
     if ($Fazla.Count) { Write-Durum 'listede olmayan' "$($Fazla -join ', ') (scoopfile.json'a eklenmeli mi?)" 'DarkYellow' }
 }
-# scoop'un nerd-fonts manifestleri dosyayi kopyalayip HKCU'ya kaydediyor ama
-# acik oturuma TANITMIYOR: font bir sonraki oturum acilisina kadar hicbir
-# uygulamada yok (olculdu 2026-12-19: WT "Unable to find ... font"). Burada
-# AddFontResource + WM_FONTCHANGE ile hemen etkinlestiriliyor; kalici degil,
-# kalicilik zaten scoop'un HKCU kaydinda. Windows'taki aile adi "JetBrainsMono NF".
-if (-not $Check) {
-    Add-Type -Namespace Win -Name Font -ErrorAction SilentlyContinue -MemberDefinition @'
+# scoop'un nerd-fonts manifestleri dosyayi kopyalayip HKCU'ya kaydediyor. Iki tuzak:
+#   - Kayit eksik kalabiliyor (olculdu 2026-12-19: 41 dosya yerinde, kayit 0). O zaman
+#     font yeniden baslatinca kayboluyor. Kalicilik yalnizca bu kayitta, o yuzden
+#     burada denetlenip onariliyor.
+#   - Acik oturuma TANITILMIYOR: kayit olsa da font bir sonraki oturum acilisina kadar
+#     hicbir uygulamada yok (WT "Unable to find ... font"). AddFontResource +
+#     WM_FONTCHANGE hemen etkinlestiriyor; bu tek basina kalici degil.
+# Windows'taki aile adi "JetBrainsMono NF".
+$FontReg  = 'HKCU:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts'
+$Fontlar  = @(Get-ChildItem "$env:LOCALAPPDATA\Microsoft\Windows\Fonts" -Filter '*NerdFont*.ttf' -ErrorAction SilentlyContinue)
+$Kayit    = Get-Item $FontReg -ErrorAction SilentlyContinue
+$Kayitsiz = @($Fontlar | Where-Object { -not $Kayit -or $Kayit.GetValue("$($_.BaseName) (TrueType)") -ne $_.FullName })
+if ($Fontlar.Count -eq 0) { $script:Drift++; Write-Durum 'Nerd Font dosyalari' 'YOK' 'Yellow' }
+elseif ($Kayitsiz.Count -eq 0) { Write-Durum 'Nerd Font kaydi' "tam ($($Fontlar.Count))" 'Green' }
+else {
+    $script:Drift++
+    if ($Check) { Write-Durum 'Nerd Font kaydi' "EKSIK: $($Kayitsiz.Count)/$($Fontlar.Count) (yeniden baslatinca kaybolur)" 'Yellow' }
+    else {
+        if (-not $Kayit) { New-Item $FontReg -Force | Out-Null }
+        foreach ($F in $Kayitsiz) { New-ItemProperty $FontReg -Name "$($F.BaseName) (TrueType)" -Value $F.FullName -PropertyType String -Force | Out-Null }
+        Write-Durum 'Nerd Font kaydi' "$($Kayitsiz.Count) kayit eklendi" 'Cyan'
+    }
+}
+if (-not $Check -and $Fontlar.Count) {
+    Add-Type -Namespace Win -Name Font -ErrorAction SilentlyContinue -MemberDefinition @"
 [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] public static extern int AddFontResourceW(string file);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageTimeoutW(IntPtr hWnd, uint msg, UIntPtr w, IntPtr l, uint flags, uint timeout, out UIntPtr result);
-'@
-    $Fontlar = @(Get-ChildItem "$env:LOCALAPPDATA\Microsoft\Windows\Fonts" -Filter '*NerdFont*.ttf' -ErrorAction SilentlyContinue)
+"@
     foreach ($F in $Fontlar) { [void][Win.Font]::AddFontResourceW($F.FullName) }
     $Sonuc = [UIntPtr]::Zero
     [void][Win.Font]::SendMessageTimeoutW([IntPtr]0xffff, 0x001D, [UIntPtr]::Zero, [IntPtr]::Zero, 2, 3000, [ref]$Sonuc)
