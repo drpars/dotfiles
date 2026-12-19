@@ -1,0 +1,88 @@
+# Starship -- Windows (pwsh 7) prompt'u. STARSHIP_CONFIG
+# (windows/PowerShell/variables.ps1) dogrudan bu dosyayi gosterir.
+#
+# zsh ile uyumlu yazildi: Linux da kullanmak isterse bu dosya config/'e
+# tasinabilir (oneri: windows/README.md). Windows'tan Linux tarafina dokunulmaz.
+#
+# Eski config/spaceship.zsh'nin birebir karsiligi: ayni bolum sirasi, ayni
+# "in / at / on / took" baglaclari, ayni renkler (spaceship varsayilanlari).
+
+"$schema" = 'https://starship.rs/config-schema.json'
+
+# SPACESHIP_PROMPT_ADD_NEWLINE=false
+add_newline = false
+
+# SPACESHIP_PROMPT_ORDER: user dir host git venv exec_time line_sep jobs exit_code char
+format = """
+$username\
+$directory\
+$hostname\
+$git_branch\
+$git_status\
+$python\
+$cmd_duration\
+$line_break\
+$jobs\
+$status\
+$character"""
+
+# SPACESHIP_USER_SHOW=always
+[username]
+show_always = true
+style_user = 'bold yellow'
+style_root = 'bold red'
+format = '[$user]($style) '
+
+# SPACESHIP_DIR_TRUNC_REPO=false
+[directory]
+truncate_to_repo = false
+truncation_length = 3
+style = 'bold cyan'
+read_only = ' '
+format = 'in [$path]($style)[$read_only]($read_only_style) '
+
+# spaceship host: yalnizca SSH oturumunda
+[hostname]
+ssh_only = true
+style = 'bold green'
+format = 'at [$hostname]($style) '
+
+[git_branch]
+symbol = ' '
+style = 'bold purple'
+format = 'on [$symbol$branch]($style) '
+
+[git_status]
+style = 'bold red'
+format = '([\[$all_status$ahead_behind\]]($style) )'
+
+# spaceship venv: yalnizca sanal ortam etkinken (dosya algilama kapali)
+[python]
+detect_extensions = []
+detect_files = []
+symbol = ' '
+style = 'bold blue'
+format = 'via [$symbol$virtualenv]($style) '
+
+# spaceship exec_time: 2 sn ustu
+[cmd_duration]
+min_time = 2000
+style = 'bold yellow'
+format = 'took [$duration]($style) '
+
+[jobs]
+symbol = '✦'
+style = 'bold blue'
+format = '[$symbol$number]($style) '
+
+# SPACESHIP_EXIT_CODE_SHOW=true (or. ✘ 127)
+[status]
+disabled = false
+symbol = '✘'
+style = 'bold red'
+format = '[$symbol $status]($style) '
+
+# SPACESHIP_CHAR_SYMBOL="❯", SPACESHIP_CHAR_SUFFIX=" "
+[character]
+success_symbol = '[❯](bold green)'
+error_symbol = '[❯](bold red)'

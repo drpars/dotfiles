@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Windows klonunun pre-commit kancasi (core.hooksPath = windows/hooks).
+#
+# 1) Depodaki gitleaks kancasini (.githooks/pre-commit) aynen calistirir.
+# 2) Sinir kurali: Windows'tan yalnizca windows/ degisir. windows/ disinda
+#    staged bir yol varsa (ekleme, degisiklik, silme, yeniden adlandirma)
+#    commit durur. Bkz. windows/README.md.
+#
+# Arch klonunu etkilemez: orada core.hooksPath = .githooks.
+
+set -uo pipefail
+
+KOK="$(git rev-parse --show-toplevel)"
+
+"$KOK/.githooks/pre-commit" || exit 1
+
+DISARIDA="$(git diff --cached --name-only --no-renames -z | tr '\0' '\n' | grep -v '^windows/' || true)"
+if [[ -n "$DISARIDA" ]]; then
+    printf '\033[1;31mpre-commit: windows/ disinda degisiklik var, commit durduruldu.\033[0m\n'
+    printf '  %s\n' $DISARIDA
+    printf 'Windows tarafindan Linux dosyalarina dokunulmaz (windows/README.md).\n'
+    printf 'Geri almak icin: git restore --staged <yol>\n'
+    exit 1
+fi
+
+exit 0

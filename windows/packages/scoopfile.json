@@ -1,0 +1,98 @@
+{
+  "buckets": [
+    {
+      "Name": "main",
+      "Source": "https://github.com/ScoopInstaller/Main"
+    },
+    {
+      "Name": "extras",
+      "Source": "https://github.com/ScoopInstaller/Extras"
+    },
+    {
+      "Name": "nerd-fonts",
+      "Source": "https://github.com/matthewjberger/scoop-nerd-fonts"
+    }
+  ],
+  "apps": [
+    {
+      "Name": "7zip",
+      "Source": "main"
+    },
+    {
+      "Name": "bat",
+      "Source": "main"
+    },
+    {
+      "Name": "eza",
+      "Source": "main"
+    },
+    {
+      "Name": "fastfetch",
+      "Source": "main"
+    },
+    {
+      "Name": "fd",
+      "Source": "main"
+    },
+    {
+      "Name": "fzf",
+      "Source": "main"
+    },
+    {
+      "Name": "git",
+      "Source": "main"
+    },
+    {
+      "Name": "gitleaks",
+      "Source": "main"
+    },
+    {
+      "Name": "JetBrainsMono-NF",
+      "Source": "nerd-fonts"
+    },
+    {
+      "Name": "jq",
+      "Source": "main"
+    },
+    {
+      "Name": "lazygit",
+      "Source": "extras"
+    },
+    {
+      "Name": "make",
+      "Source": "main"
+    },
+    {
+      "Name": "neovim",
+      "Source": "main"
+    },
+    {
+      "Name": "psfzf",
+      "Source": "extras"
+    },
+    {
+      "Name": "ripgrep",
+      "Source": "main"
+    },
+    {
+      "Name": "starship",
+      "Source": "main"
+    },
+    {
+      "Name": "Ubuntu-NF",
+      "Source": "nerd-fonts"
+    },
+    {
+      "Name": "yazi",
+      "Source": "main"
+    },
+    {
+      "Name": "zig",
+      "Source": "main"
+    },
+    {
+      "Name": "zoxide",
+      "Source": "main"
+    }
+  ]
+}
