@@ -43,6 +43,10 @@
       "Source": "main"
     },
     {
+      "Name": "gh",
+      "Source": "main"
+    },
+    {
       "Name": "git",
       "Source": "main"
     },
