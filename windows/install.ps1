@@ -15,6 +15,8 @@
 #   - Documents\PowerShell\Microsoft.PowerShell_profile.ps1 : depodaki
 #     PowerShell/profile.ps1'i dot-source eden TEK SATIR (symlink degil)
 #   - ~\.gitconfig : depodaki home/.gitconfig'i [include] eden yonlendirme
+#   - windows/yazi/plugins ve flavors : config/yazi altindakilere junction
+#     (yonetici istemez; depoda yok sayilir)
 #   - Windows Terminal settings.json <- terminal/settings.json (KOPYA)
 #     WT dosyayi kaydederken yeniden yazdigi icin symlink tutmuyor; kopya +
 #     -Check ile ayrisma denetimi + save.ps1 ile geri yazma.
@@ -65,6 +67,19 @@ function Sync-File([string]$Ad, [string]$Hedef, [string]$Icerik, [string]$Kaynak
         Write-Durum $Ad 'olusturuldu' 'Cyan'
     }
     [IO.File]::WriteAllText($Hedef, $Icerik, $Enc)
+}
+
+# Klasor baglantisi (junction): symlink'in aksine yonetici/Developer Mode istemez.
+# Yerinde gercek bir klasor varsa dokunulmaz, yalnizca bildirilir.
+function Sync-Junction([string]$Ad, [string]$Yol, [string]$Hedef) {
+    $Oge = Get-Item -LiteralPath $Yol -Force -ErrorAction SilentlyContinue
+    if ($Oge -and $Oge.LinkType -eq 'Junction' -and @($Oge.Target)[0] -eq $Hedef) { Write-Durum $Ad 'ayni' 'Green'; return }
+    $script:Drift++
+    if ($Oge -and $Oge.LinkType -ne 'Junction') { Write-Durum $Ad 'junction DEGIL, elle bakilmali' 'Yellow'; return }
+    if ($Check) { Write-Durum $Ad $(if ($Oge) { 'FARKLI' } else { 'YOK' }) 'Yellow'; return }
+    if ($Oge) { [IO.Directory]::Delete($Yol) }   # yalnizca baglantiyi siler, hedefi degil
+    New-Item -ItemType Junction -Path $Yol -Value $Hedef | Out-Null
+    Write-Durum $Ad 'baglandi' 'Cyan'
 }
 
 Write-Host "$(if ($Check) { 'Denetim' } else { 'Kurulum' }): $Repo" -ForegroundColor Magenta
@@ -137,6 +152,7 @@ foreach ($Id in $Ids) {
 Write-Host '2. Yonlendirmeler' -ForegroundColor Yellow
 Sync-File 'pwsh profili' $ProfileStub $ProfileText
 Sync-File '~\.gitconfig' $GitStub $GitText
+foreach ($K in 'plugins', 'flavors') { Sync-Junction "yazi $K" "$Win\yazi\$K" "$Repo\config\yazi\$K" }
 
 # --- 3. Windows Terminal ---
 Write-Host '3. Windows Terminal' -ForegroundColor Yellow

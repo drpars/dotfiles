@@ -1,0 +1,13 @@
+# Windows yazi temasi. [git] isaretleri config/yazi/theme.toml ile ayni; tema
+# dosyasi flavors/ junction'indan gelir.
+[flavor]
+dark = "tokyo-night"
+
+[git]
+unknown_sign   = " "
+added_sign     = ""      # U+F0FE  plus-square
+deleted_sign   = ""      # U+F146  minus-square
+unstaged_sign  = "󰝤"      # U+F0764 dolu kare -- eski modified_sign
+staged_sign    = "󰝥"      # U+F0765 ayni ailenin ici bos hali
+untracked_sign = "󰬜"      # U+F0B1C
+clean_sign     = "✔"

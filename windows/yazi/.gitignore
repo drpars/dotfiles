@@ -1,0 +1,4 @@
+# config/yazi altindaki klasorlere junction (install.ps1 kurar). Git junction'i
+# gercek klasor sanir; yok sayilmazsa eklentiler ikinci kez depoya girer.
+/plugins
+/flavors

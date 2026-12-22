@@ -55,6 +55,10 @@
       "Source": "main"
     },
     {
+      "Name": "glow",
+      "Source": "main"
+    },
+    {
       "Name": "JetBrainsMono-NF",
       "Source": "nerd-fonts"
     },

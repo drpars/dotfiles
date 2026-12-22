@@ -24,8 +24,10 @@ $env:LG_CONFIG_FILE  = "$DOTFILES\config\lazygit\config.yml"
 
 # --- yazi ---
 # yazi dosya turu tespiti icin `file` ister; Windows'ta yok, Git for Windows'unki kullanilir.
-# Yazi yapilandirmasi (config/yazi) PAYLASILMIYOR: sshfs/mount eklentileri ve
-# acicilar Linux'a ozgu. Windows varsayilanlariyla calisir.
+# Ayar dosyalari Windows'a ozel (windows/yazi): sshfs/mount/sduf eklentileri ve
+# bazi tuslar Linux'a ozgu. Eklentiler ve tema ise config/yazi'den, junction ile
+# (install.ps1). ya pkg Windows'ta CALISTIRILMAZ: junction'dan config/'e yazar.
+$env:YAZI_CONFIG_HOME = "$DOTFILES\windows\yazi"
 if ($env:GIT_INSTALL_ROOT -and (Test-Path "$env:GIT_INSTALL_ROOT\usr\bin\file.exe")) {
     $env:YAZI_FILE_ONE = "$env:GIT_INSTALL_ROOT\usr\bin\file.exe"
 }

@@ -8,7 +8,8 @@ yaşar**.
 
 Windows'tan bu depoda **yalnızca `windows/` değişir**. `config/`, `home/`, kök
 `README.md`, `.githooks/` gibi Linux'u ilgilendiren her şey Arch'tan yönetilir.
-Windows yalnızca `config/` altındaki ortak ayarları **okur** (bat, eza, lazygit).
+Windows yalnızca `config/` altındaki ortak ayarları **okur** (bat, eza, lazygit,
+yazi eklentileri ve teması).
 
 Kural bir kancayla korunur: Windows klonunda `core.hooksPath = windows/hooks`
 (`install.ps1` ayarlar). `windows/hooks/pre-commit` önce depodaki gitleaks
@@ -23,12 +24,14 @@ staged ise commit'i durdurur. Arch klonunu etkilemez (orada `core.hooksPath =
 | PowerShell profili | `PowerShell/` — `profile.ps1` + `variables`/`colors`/`functions`/`alias` (zsh düzeninin karşılığı). `Documents\PowerShell\…_profile.ps1` yalnızca onu dot-source eden tek satır. Yalnızca pwsh 7 |
 | Prompt | `starship.toml` — eski `config/spaceship.zsh` düzeni (`STARSHIP_CONFIG`) |
 | bat, eza, lazygit | Depodaki `config/` salt-okunur kullanılır (oturum değişkenleri, `variables.ps1`) |
+| yazi | Ayar dosyaları `yazi/` altında, Windows'a özel (`YAZI_CONFIG_HOME`). `plugins` ve `flavors`, `config/yazi/` altındakilere junction; sürümleri Arch belirler. **`ya pkg` Windows'ta çalıştırılmaz**, junction'dan `config/`'e yazar |
 | git | `~\.gitconfig` yalnızca `home/.gitconfig`'i `[include]` eder; makineye özel ayar (kimlik bilgisi yardımcısı) `~\.gitconfig.local` |
 | Paketler | `packages/scoopfile.json` (scoop: CLI araçları, Nerd Font'lar), `packages/winget.json` (pwsh 7) |
 | Windows Terminal | `terminal/settings.json` **kopyalanır** (WT dosyayı yeniden yazdığı için symlink tutmuyor); arayüzden değişiklik `save.ps1` ile geri yazılır. Tokyo Night = kitty'deki palet |
 
 Symlink kullanılmaz: Windows'ta Developer Mode ya da yönetici ister, OneDrive
-yönlendirmesinde kırılır.
+yönlendirmesinde kırılır. Klasörler için junction bu izinleri istemez; yazi onu
+kullanır.
 
 ## Kurulum
 

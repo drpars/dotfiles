@@ -1,0 +1,54 @@
+#:schema https://yazi-rs.github.io/schemas/yazi.json
+
+# Windows yazi ayari -- config/yazi/yazi.toml'un Windows karsiligi.
+# Tam kopya DEGIL: yalnizca gomulu varsayilandan farkimiz. Ortak bloklarin
+# gerekcesi Linux dosyasinda; burada yalnizca Windows farklari anlatilir.
+#
+# Linux'tan alinmayan: AppImage kurali ve `run` acicisi (yalnizca unix).
+
+[mgr]
+# Varsayilan [ "click", "scroll", "drag" ] -- surukleme bilerek kapali.
+mouse_events = [ "click", "scroll" ]
+
+# Gomulu Windows varsayilani metin dosyalarini `code` ile aciyor; VS Code bu
+# makinede yok. Linux'taki gibi nvim, yazi'nin penceresinde.
+# ($EDITOR yazilamiyor: yazi Windows'ta komutu cmd ile calistiriyor.)
+[opener]
+edit = [
+	{ run = "nvim %s", desc = "nvim", for = "windows", block = true },
+]
+
+[open]
+prepend_rules = [
+	{ mime = "folder/trash", use = [ "open", "trash" ] },
+]
+
+[[plugin.prepend_fetchers]]
+url   = "*"
+run   = "git"
+group = "git"
+
+[[plugin.prepend_fetchers]]
+url   = "*/"
+run   = "git"
+group = "git"
+
+# mime-ext: MIME turunu uzantidan bulur. Windows'ta kazanci daha buyuk: file(1)
+# Git'in icinden geliyor (YAZI_FILE_ONE, variables.ps1). Taninmayan uzanti yine
+# ona duser (init.lua, fallback_file1).
+[[plugin.prepend_fetchers]]
+url   = "local://*"
+run   = "mime-ext.local"
+prio  = "high"
+group = "mime"
+
+[[plugin.prepend_fetchers]]
+url   = "remote://*"
+run   = "mime-ext.remote"
+prio  = "high"
+group = "mime"
+
+# piper komutu `sh` ile calistirir; Windows'ta scoop git'in sh'i kullanilir.
+[[plugin.prepend_previewers]]
+url = "*.{md,markdown}"
+run = 'piper -- CLICOLOR_FORCE=1 glow -w=$w -s=dark "$1"'
