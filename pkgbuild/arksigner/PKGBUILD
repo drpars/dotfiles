@@ -33,34 +33,41 @@
 # Yük /usr/lib/arksigner altında; kendi AKIS PKCS#11 sürücüsünü taşır
 # (drivers/akis/x64/libakisp11.so). Okuyucu sürücüsü (ACR38U-CCID dahil) depodaki
 # genel `ccid`'den gelir — .deb'in Depends'i de libccid diyor.
+#
+# UBUNTU PAKETİ, PARDUS DEĞİL: 3.0.35'te üretici ikisini de veriyor. Pardus'unki
+# (`+linux.N`) libjpeg.so.62 istiyor, Arch'ta yok; Ubuntu'nunki libjpeg.so.8
+# istiyor, libjpeg-turbo onu veriyor (ldd -r ile ölçüldü, 2026-12-25).
 
 # setup.sh yeni sürüm için bu dosyanın kopyasında şu beş satırı değiştirir:
 # _debver, _debdist, pkgrel, sha1sums, sha256sums. Her biri tek satır ve
 # satır başında kalmalı — değilse setup.sh güncellemeyi reddeder.
-_debver=3.0.12
-_debdist=pardus25.11
+_debver=3.0.35
+_debdist=ubuntu.1
 pkgname=arksigner-local
 pkgver=${_debver}
 pkgrel=1
-pkgdesc="ArkSigner e-signature client — upstream Pardus .deb repackaged locally"
+pkgdesc="ArkSigner e-signature client — upstream Ubuntu .deb repackaged locally"
 arch=('x86_64')
 url="https://arksigner.com/indir"
 license=('LicenseRef-proprietary')
 # .deb'in Depends satırının değil, ikililerin NEEDED kayıtlarının Arch
-# karşılığı (readelf -d; dört ikili). nss: servis yerel TLS sertifikasını
-# tarayıcı NSS veritabanlarına `certutil` ile yazıyor (dizeden okundu).
-# python: .install'daki iki yardımcı betik.
-depends=('glibc' 'gcc-libs' 'zlib' 'openssl' 'curl' 'qpdf'
-         'qt5-base' 'qt5-svg' 'poppler-qt5'
-         'pcsclite' 'ccid' 'nss' 'python')
+# karşılığı (readelf -d; qpdf, jsoncpp ve pdfium paketin içinde). NEEDED'in
+# göstermedikleri betiklerden: nss (certutil) ve python-cryptography —
+# local-tls.py yerel TLS sertifikasını üretip tarayıcı NSS veritabanlarına
+# yazıyor; polkit (pkexec) — reader-repair-terminal.py; python — hepsi.
+# .deb LibreOffice de istiyor; neden gerektiği ölçülmedi, zorunlu tutulmuyor.
+depends=('glibc' 'libgcc' 'libstdc++' 'zlib' 'libjpeg-turbo' 'brotli'
+         'util-linux-libs' 'libusb' 'qt5-base' 'qt5-svg'
+         'pcsclite' 'ccid' 'nss' 'python' 'python-cryptography' 'polkit')
+optdepends=('libreoffice: upstream .deb bağımlılığı, kullanımı ölçülmedi')
 provides=('arksigner')
 conflicts=('arksigner' 'arksigner-pub')
 options=('!strip' '!debug')
 install=arksigner.install
-source=("arksigner-${_debver}.deb::https://downloadark.com/arksigner_${_debver}_${_debdist}_amd64.deb")
+source=("arksigner-${_debver}.deb::https://downloadark.com/arksigner_${_debver}+${_debdist}_amd64.deb")
 noextract=("arksigner-${_debver}.deb")
-sha1sums=('a658688083fd2ca80ce269f15342a61d4da33145')
-sha256sums=('010ae99b2e99ad718698abd5ae4fff5004f4433674b1cd9ce17e2c565308982e')
+sha1sums=('529586ece1676803feffc825650de52d5ca68e9d')
+sha256sums=('4303889b11f29d0b40ea1840dcb9ffb66d4ccde022c2270fe6970ff3b5e162ee')
 
 package() {
   # .deb bir ar arşivi; bsdtar ikisini de okur. Üye adı desenle, çünkü

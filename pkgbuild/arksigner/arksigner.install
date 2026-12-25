@@ -1,10 +1,16 @@
 # Upstream .deb'in postinst/prerm betiklerinin karşılığı.
 #
-# Bilerek alınmayan iki satır:
+# Bilerek alınmayanlar:
 # - `systemctl start pcscd.socket`: Arch'ta paket servis başlatmaz; soketi
 #   kurulum betiği etkinleştirir (enable --now).
 # - `systemctl disable --now arksignerd.service`: eski sürümlerden kalan birim;
 #   bu makinede hiç kurulmadı.
+# - `chmod 755 …/truststore`: dpkg'nin eski dizin iznini korumasına karşı.
+# - `launch-desktop.py`: uygulamayı kullanıcının grafik oturumunda başlatıyor;
+#   paket kurulumu uygulama başlatmaz.
+# - `ccid-compat.py install|remove`: yalnız ArkSigner'ın kendi okuyucularını
+#   (33b6:0001, 33b6:0002), depodaki ccid tanımıyorsa kaydediyor. O okuyuculardan
+#   biri kullanılacaksa elle: sudo python3 /usr/lib/arksigner/ccid-compat.py install
 
 post_install() {
   # Firefox'a ArkSigner eklentisini kurduran politikayı
@@ -14,6 +20,8 @@ post_install() {
 }
 
 post_upgrade() {
+  # Eski sürümün hâlâ koşan süreçlerini kapatır; tarayıcı yenisini başlatır.
+  python3 /usr/lib/arksigner/stop-runtime.py
   post_install
 }
 

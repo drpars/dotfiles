@@ -162,28 +162,37 @@ deb_shape() (
 # Üretici sayfasındaki Linux .deb'i: "sürüm dağıtım sha1 tarih url". Bağlantı
 # ya da o sürümün SHA-1'i tek değilse — sayfa değişmiş demektir — hata döner;
 # "bulunamadı" hiçbir dalda "güncel" diye okunmasın.
+#
+# Sayfa dağıtım başına bir .deb veriyor (+ubuntu.N, +linux.N), sürümleri aynı,
+# özetleri farklı. Ubuntu'nunki alınır (gerekçe PKGBUILD başlığında) ve SHA-1'i
+# kendi bloğundan okunur: bağlantısından bir sonraki indirme bağlantısına kadar.
+# Dönüş: 1 sayfa indirilemedi, 2 indirildi ama beklenen biçimde değil.
 upstream_latest() {
   curl -fsSL --max-time 30 -o "$work/page.html" "$page_url" || return 1
-  python3 -I - "$work/page.html" <<'PY'
+  python3 -I - "$work/page.html" <<'PY' || return 2
 import html, re, sys
 raw = open(sys.argv[1], encoding="utf-8", errors="replace").read()
-urls = {m.group(0) for m in re.finditer(
-    r"https?://[^\s\"'<>]+/arksigner_[0-9][0-9.]*_[A-Za-z0-9.]+_amd64\.deb", raw)}
-if len(urls) != 1:
-    sys.exit(f"sayfada Linux .deb bağlantısı tek değil: {sorted(urls) or 'hiç yok'}")
-url = urls.pop()
-m = re.search(r"arksigner_([0-9](?:[0-9.]*[0-9])?)_([A-Za-z0-9.]+)_amd64\.deb$", url)
+links = [(m.end(), m.group(1)) for m in re.finditer(
+    r"href=[\"'](https?://[^\s\"'<>]+\.(?:deb|rpm|dmg|exe|msi|pkg))[\"']", raw)]
+debs = [(end, u) for end, u in links
+        if re.search(r"/arksigner_[^/]*ubuntu[^/]*_amd64\.deb$", u)]
+if len(debs) != 1:
+    seen = sorted({u for _, u in links if u.endswith(".deb")})
+    sys.exit(f"sayfada Ubuntu .deb bağlantısı tek değil ({len(debs)}); .deb'ler: {seen or 'hiç yok'}")
+start, url = debs[0]
+m = re.search(r"/arksigner_([0-9]+(?:\.[0-9]+)*)\+(ubuntu[A-Za-z0-9.]*)_amd64\.deb$", url)
 if not m:
     sys.exit(f"bağlantıdan sürüm okunamadı: {url}")
 ver, dist = m.groups()
-text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", raw)))
-pairs = {(d, h.lower()) for v, d, h in re.findall(
-    r"Versiyon ([0-9][0-9.]*[0-9]) Versiyon Tarihi (\S+) Özet \(SHA-1\) ([0-9A-Fa-f]{40})",
-    text) if v == ver}
-if len(pairs) != 1:
-    sys.exit(f"sayfada {ver} için tarih/SHA-1 tek değil: {sorted(pairs) or 'hiç yok'}")
-date, sha1 = pairs.pop()
-print(ver, dist, sha1, date, url)
+stop = min((end for end, _ in links if end > start), default=len(raw))
+text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", raw[start:stop])))
+found = re.findall(
+    r"Versiyon ([0-9][0-9.]*[0-9]) Versiyon Tarihi (\S+) Özet \(SHA-1\) ([0-9A-Fa-f]{40})\b",
+    text)
+if len(found) != 1 or found[0][0] != ver:
+    sys.exit(f"Ubuntu bloğunda {ver} için tarih/SHA-1 tek değil: {found or 'hiç yok'}")
+_, date, sha1 = found[0]
+print(ver, dist, sha1.lower(), date, url)
 PY
 }
 
@@ -228,10 +237,14 @@ build_and_install() {
 # Sayfadaki sürüm hem PKGBUILD'inkinden hem kurulu olandan yeniyse 0 döner ve
 # up_* değişkenlerini doldurur. Sayfa okunamazsa "güncel" demez: DİKKAT'e yazar.
 upstream_newer() {  # kurulu (boş olabilir), PKGBUILD sürümü
-  local have=$1 want=$2 line
+  local have=$1 want=$2 line rc=0
   say "Üretici sayfası: $page_url"
-  if ! line=$(upstream_latest); then
-    attention+=("üretici sayfası okunamadı — yeni sürüm olup olmadığı BİLİNMİYOR")
+  line=$(upstream_latest) || rc=$?
+  if (( rc == 2 )); then
+    attention+=("üretici sayfası açıldı ama biçimi değişmiş (sebep yukarıda) — yeni sürüm olup olmadığı BİLİNMİYOR, $self güncellenmeli")
+    return 1
+  elif (( rc )); then
+    attention+=("üretici sayfası indirilemedi — yeni sürüm olup olmadığı BİLİNMİYOR")
     return 1
   fi
   read -r up_ver up_dist up_sha1 up_date up_url <<<"$line"
@@ -377,7 +390,7 @@ check() {
   fi
 
   # ArkSigner yalnız üretici güncelleyince değil, Arch güncelleyince de bozulur:
-  # ikililer sürümü sabit soname istiyor (libqpdf.so.30, libpoppler-qt5.so.1).
+  # ikililer sürümü sabit soname istiyor (libjpeg.so.8, libbrotlidec.so.1).
   echo "-- ArkSigner ikilileri: çözülmeyen kütüphane / tanımsız sembol (ldd -r)"
   mapfile -t elfs < <(installed_elfs)
   if (( ${#elfs[@]} == 0 )); then
